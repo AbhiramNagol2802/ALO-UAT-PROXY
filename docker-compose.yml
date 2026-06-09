@@ -1,0 +1,17 @@
+services:
+  service:
+    container_name: ALO-UAT-PROXY
+    env_file:
+      - .env
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: build
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules
+      - ~/.aws:/root/.aws:ro
+    ports:
+      - 4010:4010
+    working_dir: /usr/src/app
+    command: ["npm", "run", "dev"]

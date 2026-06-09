@@ -1,0 +1,27 @@
+{
+  "name": "ALO-UAT-PROXY",
+  "private": true,
+  "main": "build/handler.js",
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.136",
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.0.0",
+    "esbuild": "0.25.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.525.0",
+    "@aws-lambda-powertools/logger": "^2.16.0",
+    "express": "^5.1.0"
+  },
+  "scripts": {
+    "build": "rm -rf build && esbuild ./src/handler.ts --entry-names=handler --bundle --minify --sourcemap --platform=node --target=node22 --outdir=build",
+    "dev": "NODE_ENV=development node --env-file=.env --watch --import tsx ./src/local.ts",
+    "debug": "NODE_ENV=development node --env-file=.env --import tsx ./src/local.ts",
+    "docker:dev": "docker compose up --build",
+    "docker:down": "docker compose down",
+    "start": "node build/handler.js",
+    "typecheck": "tsc --noEmit"
+  }
+}
