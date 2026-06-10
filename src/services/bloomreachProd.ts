@@ -1,7 +1,10 @@
 import { randomUUID } from 'crypto';
+import { RequestValidationError } from '../errors';
 import type { BrResponse } from '../types';
 
 const BR_PROD_ENDPOINT = 'https://pathways.dxpapi.com/api/v2/widgets';
+const DEFAULT_ROWS = 5;
+const DEFAULT_MAX_ROWS = 20;
 
 // UAT widget IDs currently used by product-service for ENV=uat.
 const UAT_WIDGET_TO_PROD_WIDGET_ID: Record<string, string> = {
@@ -46,7 +49,7 @@ export async function callBloomreachProdWidget({
   url.searchParams.set('request_id', query.requestId?.trim() || randomUUID());
   url.searchParams.set('url', query.url?.trim() || 'https://www.aloyoga.com');
   url.searchParams.set('ref_url', query.refUrl?.trim() || 'https://www.aloyoga.com');
-  url.searchParams.set('rows', String(Math.max(1, Math.min(20, Number(query.rows ?? '5') || 5))));
+  url.searchParams.set('rows', String(parseRows(query.rows, getMaxRows())));
 
   if (query.brUid2?.trim()) {
     url.searchParams.set('_br_uid_2', query.brUid2);
@@ -76,7 +79,6 @@ export async function callBloomreachProdWidget({
   }
 
   const headers: Record<string, string> = config.authKey ? { 'auth-key': config.authKey } : {};
-  console.log(url.toString());
   const response = await fetch(url.toString(), {
     method: 'GET',
     headers,
@@ -89,6 +91,33 @@ export async function callBloomreachProdWidget({
   }
 
   return response.json() as Promise<BrResponse>;
+}
+
+function parseRows(rawRows: string | undefined, maxRows: number): number {
+  if (!rawRows?.trim()) {
+    return DEFAULT_ROWS;
+  }
+
+  const rows = Number(rawRows);
+  if (!Number.isInteger(rows) || rows < 1 || rows > maxRows) {
+    throw new RequestValidationError(`rows must be an integer between 1 and ${maxRows}`);
+  }
+
+  return rows;
+}
+
+function getMaxRows(): number {
+  const rawMaxRows = process.env.BR_MAX_ROWS?.trim();
+  if (!rawMaxRows) {
+    return DEFAULT_MAX_ROWS;
+  }
+
+  const maxRows = Number(rawMaxRows);
+  if (!Number.isInteger(maxRows) || maxRows < 1) {
+    throw new Error('BR_MAX_ROWS must be a positive integer');
+  }
+
+  return maxRows;
 }
 
 export function resolveProxyWidgetId(widgetId: string): string {

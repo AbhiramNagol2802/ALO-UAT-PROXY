@@ -1,39 +1,69 @@
 import { readFile } from 'fs/promises';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
- import type { ProductMappingRecord } from '../types';
+import type { ProductMappingRecord } from '../types';
 
 const s3Client = new S3Client({ region: process.env.AWS_REGION ?? 'us-east-1' });
 
 // Simple in-memory cache — refreshed every 5 minutes. Lambda instances are
 // long-lived enough for this to be worthwhile.
 let cachedMapping: Map<string, string> | null = null;
+let cachedMappingSource: string | null = null;
 let cacheTimestamp = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
+type MappingSource =
+  | { kind: 'local'; cacheKey: string; filePath: string }
+  | { kind: 's3'; cacheKey: string; bucket: string; key: string };
+
 export async function getUatToProdMapping(): Promise<Map<string, string>> {
   const now = Date.now();
-  if (cachedMapping && now - cacheTimestamp < CACHE_TTL_MS) {
+  const source = resolveMappingSource();
+
+  if (cachedMapping && cachedMappingSource === source.cacheKey && now - cacheTimestamp < CACHE_TTL_MS) {
     return cachedMapping;
   }
 
-  const localMappingFile = process.env.LOCAL_MAPPING_FILE;
-  if (localMappingFile) {
-    cachedMapping = await loadMappingFromLocalFile(localMappingFile);
-    cacheTimestamp = now;
-    return cachedMapping;
+  cachedMapping =
+    source.kind === 'local'
+      ? await loadMappingFromLocalFile(source.filePath)
+      : await loadMappingFromS3(source.bucket, source.key);
+  cachedMappingSource = source.cacheKey;
+  cacheTimestamp = now;
+  return cachedMapping;
+}
+
+function resolveMappingSource(): MappingSource {
+  const localMappingFile = process.env.LOCAL_MAPPING_FILE?.trim();
+  if (localMappingFile && isLocalRuntime()) {
+    return {
+      kind: 'local',
+      filePath: localMappingFile,
+      cacheKey: `local:${localMappingFile}`,
+    };
   }
 
-  const bucket = process.env.S3_MAPPING_BUCKET;
+  const bucket = process.env.S3_MAPPING_BUCKET?.trim();
   if (!bucket) throw new Error('S3_MAPPING_BUCKET env var is not set');
 
-  const key = process.env.S3_MAPPING_KEY ?? 'uat-to-prod-product-mapping.json';
+  const key = (process.env.S3_MAPPING_KEY ?? 'uat-to-prod-product-mapping.json').trim() || 'uat-to-prod-product-mapping.json';
 
+  return {
+    kind: 's3',
+    bucket,
+    key,
+    cacheKey: `s3:${bucket}/${key}`,
+  };
+}
+
+function isLocalRuntime(): boolean {
+  return process.env.ENV === 'local' || process.env.NODE_ENV === 'development';
+}
+
+async function loadMappingFromS3(bucket: string, key: string): Promise<Map<string, string>> {
   const output = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
   if (!output.Body) throw new Error(`S3 object ${bucket}/${key} has no body`);
 
-  cachedMapping = parseMappingJson(await output.Body.transformToString());
-  cacheTimestamp = now;
-  return cachedMapping;
+  return parseMappingJson(await output.Body.transformToString());
 }
 
 async function loadMappingFromLocalFile(filePath: string): Promise<Map<string, string>> {

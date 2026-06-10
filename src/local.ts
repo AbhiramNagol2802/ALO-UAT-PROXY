@@ -1,6 +1,7 @@
 import express from 'express';
 import type { APIGatewayEvent, Context } from 'aws-lambda';
 import { handler } from './handler';
+import { isWidgetType } from './widgetRoute';
 
 const app = express();
 app.use(express.json());
@@ -19,7 +20,7 @@ app.get('/ready', (_req, res) => {
 
 app.get('/api/v2/widgets/:widgetType/:widgetId', async (req, res) => {
   const widgetType = req.params.widgetType;
-  if (widgetType !== 'item' && widgetType !== 'global') {
+  if (!isWidgetType(widgetType)) {
     res.status(400).json({ error: 'widgetType must be item or global' });
     return;
   }

@@ -47,6 +47,7 @@ The service reads these environment variables:
 - `BLOOMREACH_AUTH_KEY`: Bloomreach production auth key.
 - `BR_ACCOUNT_ID`: Bloomreach account ID.
 - `BR_DOMAIN_KEY`: Bloomreach domain key.
+- `BR_MAX_ROWS`: optional maximum accepted `rows` value. Defaults to `20`.
 - `BR_WIDGET_ID_MAP_JSON`: optional JSON map for widget ID translation from incoming widget IDs to production widget IDs.
 
 Recommended local `.env` shape:
@@ -63,14 +64,17 @@ S3_MAPPING_KEY=uat-to-prod-product-mapping.json
 BLOOMREACH_AUTH_KEY=your-bloomreach-auth-key
 BR_ACCOUNT_ID=7515
 BR_DOMAIN_KEY=aloyoga
+BR_MAX_ROWS=20
 BR_WIDGET_ID_MAP_JSON={"dl4q8096":"r92kqek9","39rd1wjr":"o9gnkz7j","kl6p1v92":"1jwyxom9"}
 ```
 
 Notes:
 
 - `LOCAL_MAPPING_FILE` is the easiest option for local debugging.
+- `LOCAL_MAPPING_FILE` only takes effect in local or development runtimes. Other runtimes always use S3.
 - If `LOCAL_MAPPING_FILE` is unset, the service falls back to S3 using `S3_MAPPING_BUCKET` and `S3_MAPPING_KEY`.
 - If `BLOOMREACH_AUTH_KEY` is missing or invalid, the widget request will fail when calling Bloomreach.
+- Requests with `rows` outside `1..BR_MAX_ROWS` fail with `400` instead of being silently truncated.
 
 ## Product mapping object definition
 

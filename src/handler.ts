@@ -3,6 +3,8 @@ import { Logger } from '@aws-lambda-powertools/logger';
 import { getUatToProdMapping, buildProdToUatMapping } from './services/s3Mapping';
 import { callBloomreachProdWidget } from './services/bloomreachProd';
 import type { BrDoc } from './types';
+import { RequestValidationError } from './errors';
+import { getWidgetTypeFromPath, type WidgetType } from './widgetRoute';
 
 const logger = new Logger({ serviceName: 'ALO-UAT-PROXY' });
 
@@ -16,11 +18,15 @@ export async function handler(event: APIGatewayEvent, _context: Context): Promis
     const pathWidgetId = event.pathParameters?.widgetId ?? getWidgetIdFromPath(path);
 
     if ((widgetType === 'item' || widgetType === 'global') && pathWidgetId) {
-      return handleBloomreachWidgetProxy(event, widgetType, pathWidgetId);
+      return await handleBloomreachWidgetProxy(event, widgetType, pathWidgetId);
     }
 
     return jsonResponse(404, { error: 'route not found' });
   } catch (error) {
+    if (error instanceof RequestValidationError) {
+      return jsonResponse(400, { error: error.message });
+    }
+
     logger.error('UAT BR proxy handler error', {
       error: error instanceof Error ? error.message : String(error),
     });
@@ -32,7 +38,7 @@ export async function handler(event: APIGatewayEvent, _context: Context): Promis
 
 async function handleBloomreachWidgetProxy(
   event: APIGatewayEvent,
-  widgetType: 'item' | 'global',
+  widgetType: WidgetType,
   widgetId: string,
 ): Promise<APIGatewayProxyResult> {
   const query = event.queryStringParameters ?? {};
@@ -82,7 +88,7 @@ async function handleBloomreachWidgetProxy(
       }
 
       const uatPid = prodToUat.get(doc.pid);
-      if (!uatPid || sourceSet.has(uatPid)) {
+      if (!uatPid || (widgetType === 'item' && !sourceSet.has(uatPid))) {
         continue;
       }
 
@@ -93,12 +99,6 @@ async function handleBloomreachWidgetProxy(
   }
 
   return jsonResponse(200, brResponse);
-}
-
-function getWidgetTypeFromPath(path: string): 'item' | 'global' | undefined {
-  const match = path.match(/\/api\/v2\/widgets\/(item|global)\//);
-  if (!match) return undefined;
-  return match[1] as 'item' | 'global';
 }
 
 function getWidgetIdFromPath(path: string): string | undefined {
